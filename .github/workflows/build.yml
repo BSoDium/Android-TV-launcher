@@ -33,6 +33,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      # avdmanager and the emulator do not agree on a default location.
+      ANDROID_AVD_HOME: ${{ github.workspace }}/build/avd
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -49,12 +52,18 @@ jobs:
           IMAGE: system-images;android-34;android-tv;x86
         run: |
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          mkdir -p "$ANDROID_AVD_HOME"
           (yes || true) | "$sdk/sdkmanager" emulator platform-tools 'platforms;android-36' "$IMAGE" > /dev/null
           echo no | "$sdk/avdmanager" create avd -n tv -k "$IMAGE" -d tv_1080p
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect > emulator.log 2>&1 &
       - run: scripts/emulator-test.sh
+      - name: Show the emulator log
+        if: failure()
+        run: |
+          tail -n 50 emulator.log
+          grep -E 'AndroidRuntime|ActivityTaskManager|tvlauncher' build/emulator-test/logcat.txt | tail -n 80 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

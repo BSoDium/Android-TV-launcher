@@ -11,11 +11,6 @@ readonly APK=app/build/outputs/apk/release/app-release.apk
 readonly OUT=build/emulator-test
 mkdir -p "$OUT"
 
-if [[ "$(adb shell getprop ro.kernel.qemu; adb shell getprop ro.boot.qemu)" != *1* ]]; then
-    echo "Not an emulator" >&2
-    exit 1
-fi
-
 foreground() {
     adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity:' || true
 }
@@ -36,7 +31,7 @@ expect_foreground() {
 }
 
 wait_for_boot() {
-    adb wait-for-device
+    timeout 120 adb wait-for-device
     timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null)" == 1* ]]; do sleep 2; done'
 }
 
@@ -47,6 +42,11 @@ platform=$(ls -d "$ANDROID_HOME"/platforms/android-36* | sort -V | head -1)
 "$build_tools/apksigner" sign --ks app/debug.keystore --ks-pass pass:android "$OUT/fake-spotify.apk"
 
 wait_for_boot
+if [[ "$(adb shell getprop ro.kernel.qemu; adb shell getprop ro.boot.qemu)" != *1* ]]; then
+    echo "Not an emulator" >&2
+    exit 1
+fi
+
 adb install -r "$OUT/fake-spotify.apk"
 adb install -r "$APK"
 adb shell cmd package set-home-activity --user 0 "$LAUNCHER/.MainActivity"
