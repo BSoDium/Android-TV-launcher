@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="48dp"
+            android:paddingTop="27dp"
+            android:paddingBottom="8dp">
+
+            <TextClock
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-light"
+                android:textColor="@color/text"
+                android:textSize="28sp" />
+
+            <ImageButton
+                android:id="@+id/settings"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/settings_button"
+                android:contentDescription="@string/settings"
+                android:src="@drawable/ic_settings"
+                android:stateListAnimator="@animator/focus_scale"
+                android:tint="@color/settings_icon" />
+        </LinearLayout>
+
+        <!-- The fading edge also makes ScrollView keep focused rows clear of the screen edge. -->
+        <ScrollView
+            android:id="@+id/scroll"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:fadingEdgeLength="40dp"
+            android:focusable="false"
+            android:paddingHorizontal="40dp"
+            android:requiresFadingEdge="vertical"
+            android:scrollbars="none">
+
+            <GridLayout
+                android:id="@+id/grid"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:columnCount="5"
+                android:paddingTop="16dp"
+                android:paddingBottom="27dp" />
+        </ScrollView>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/auto_launch"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="27dp"
+        android:accessibilityLiveRegion="polite"
+        android:background="@drawable/pill"
+        android:paddingHorizontal="24dp"
+        android:paddingVertical="12dp"
+        android:textColor="@color/text"
+        android:textSize="16sp"
+        android:visibility="gone" />
+</FrameLayout>

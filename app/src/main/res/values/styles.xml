@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#101114</color>
+    <color name="surface">#23252B</color>
+    <color name="text">#F1F3F4</color>
+
+    <style name="Launcher" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+    </style>
+</resources>

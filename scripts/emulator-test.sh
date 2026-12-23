@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Checks the launcher on a running Android TV emulator: it survives a reboot as the home app, opens
+# the auto-launch app once, and does not open it again when Home is pressed or its process is killed.
+# Changes the device's home app, so do not run it against a real TV.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+readonly LAUNCHER=fr.bsodium.tvlauncher
+readonly SPOTIFY=com.spotify.tv.android
+readonly APK=app/build/outputs/apk/release/app-release.apk
+readonly OUT=build/emulator-test
+mkdir -p "$OUT"
+
+if [[ "$(adb shell getprop ro.kernel.qemu; adb shell getprop ro.boot.qemu)" != *1* ]]; then
+    echo "Not an emulator" >&2
+    exit 1
+fi
+
+foreground() {
+    adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity:' || true
+}
+
+# expect_foreground <package> <seconds>
+expect_foreground() {
+    for ((i = 0; i < $2; i++)); do
+        if [[ "$(foreground)" == *"$1/"* ]]; then
+            echo "ok: $1 is in the foreground"
+            return
+        fi
+        sleep 1
+    done
+    echo "FAILED: expected $1, got: $(foreground)" >&2
+    adb exec-out screencap -p > "$OUT/failure.png"
+    adb logcat -d > "$OUT/logcat.txt"
+    exit 1
+}
+
+wait_for_boot() {
+    adb wait-for-device
+    timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null)" == 1* ]]; do sleep 2; done'
+}
+
+build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+platform=$(ls -d "$ANDROID_HOME"/platforms/android-36* | sort -V | head -1)
+"$build_tools/aapt2" link -o "$OUT/fake-spotify.apk" -I "$platform/android.jar" \
+    --manifest scripts/fake-spotify/AndroidManifest.xml
+"$build_tools/apksigner" sign --ks app/debug.keystore --ks-pass pass:android "$OUT/fake-spotify.apk"
+
+wait_for_boot
+adb install -r "$OUT/fake-spotify.apk"
+adb install -r "$APK"
+adb shell cmd package set-home-activity --user 0 "$LAUNCHER/.MainActivity"
+adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+
+echo "== Reboot"
+adb reboot
+sleep 10
+wait_for_boot
+expect_foreground "$SPOTIFY" 90
+
+echo "== Home returns to the launcher and stays there"
+adb shell input keyevent KEYCODE_HOME
+expect_foreground "$LAUNCHER" 10
+sleep 5
+expect_foreground "$LAUNCHER" 1
+adb exec-out screencap -p > "$OUT/home.png"
+
+echo "== So does Home after the launcher's process was killed"
+adb shell am start -W -n "$SPOTIFY/android.app.Activity"
+expect_foreground "$SPOTIFY" 10
+adb shell am force-stop "$LAUNCHER"
+adb shell input keyevent KEYCODE_HOME
+expect_foreground "$LAUNCHER" 10
+sleep 5
+expect_foreground "$LAUNCHER" 1
+
+echo "== The settings button works"
+adb shell input keyevent KEYCODE_DPAD_UP
+for _ in 1 2 3 4 5; do adb shell input keyevent KEYCODE_DPAD_RIGHT; done
+adb shell input keyevent KEYCODE_DPAD_CENTER
+expect_foreground com.android.tv.settings 10
+
+echo "All checks passed"
