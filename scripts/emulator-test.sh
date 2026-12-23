@@ -90,11 +90,20 @@ expect_foreground "$HOME_APP" 10
 adb shell input keyevent KEYCODE_SLEEP
 sleep 5
 adb shell input keyevent KEYCODE_WAKEUP
-sleep 1
-if [[ "$(adb shell dumpsys window windows)" != *"ty=ACCESSIBILITY_OVERLAY"* ]]; then
-    echo "FAILED: the countdown is not showing" >&2
+shown=
+for ((i = 0; i < 20; i++)); do
+    if adb shell dumpsys window windows | grep -q 'ty=ACCESSIBILITY_OVERLAY'; then
+        shown=yes
+        break
+    fi
+done
+if [[ -z "$shown" ]]; then
+    echo "FAILED: the countdown did not show" >&2
+    adb shell dumpsys window windows | grep -E "Window #|package=$APP" >&2 || true
+    adb logcat -d > "$OUT/logcat.txt"
     exit 1
 fi
+echo "ok: the countdown is showing"
 # A hardware key, because accessibility services do not get the ones from "input keyevent".
 adb emu event send EV_KEY:KEY_BACK:1 EV_KEY:KEY_BACK:0
 sleep 8
