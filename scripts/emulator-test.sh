@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Checks the service on a running Android TV emulator that keeps its stock launcher: it opens the app
+# once per boot and wake, Home still works, and Back cancels the countdown.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+readonly APP=fr.bsodium.tvautostart
+readonly SPOTIFY=com.spotify.tv.android
+readonly APK=app/build/outputs/apk/release/app-release.apk
+readonly OUT=build/emulator-test
+mkdir -p "$OUT"
+
+foreground() {
+    adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity:' || true
+}
+
+# expect_foreground <package> <seconds>
+expect_foreground() {
+    for ((i = 0; i < $2; i++)); do
+        if [[ "$(foreground)" == *"$1/"* ]]; then
+            echo "ok: $1 is in the foreground"
+            return
+        fi
+        sleep 1
+    done
+    echo "FAILED: expected $1, got: $(foreground)" >&2
+    adb exec-out screencap -p > "$OUT/failure.png"
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null && adb exec-out cat /sdcard/ui.xml |
+        grep -oE '<node [^>]*focused="true"[^>]*>' >&2 || true
+    adb logcat -d > "$OUT/logcat.txt"
+    exit 1
+}
+
+wait_for_boot() {
+    timeout 120 adb wait-for-device
+    timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null)" == 1* ]]; do sleep 2; done'
+}
+
+build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+platform=$(ls -d "$ANDROID_HOME"/platforms/android-36* | sort -V | head -1)
+"$build_tools/aapt2" link -o "$OUT/fake-spotify.apk" -I "$platform/android.jar" \
+    --manifest scripts/fake-spotify/AndroidManifest.xml
+"$build_tools/apksigner" sign --ks app/debug.keystore --ks-pass pass:android "$OUT/fake-spotify.apk"
+
+wait_for_boot
+if [[ "$(adb shell getprop ro.kernel.qemu; adb shell getprop ro.boot.qemu)" != *1* ]]; then
+    echo "Not an emulator" >&2
+    exit 1
+fi
+
+adb install -r "$OUT/fake-spotify.apk"
+adb install -r "$APK"
+
+readonly SERVICE=$APP/$APP.AutoStartService
+readonly HOME_APP=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN \
+    -c android.intent.category.HOME | tail -1 | cut -d/ -f1)
+echo "The stock launcher is $HOME_APP"
+
+echo "== Turn the service on"
+adb shell settings put secure enabled_accessibility_services "$SERVICE"
+adb shell settings put secure accessibility_enabled 1
+expect_foreground "$SPOTIFY" 20
+
+echo "== Reboot"
+# Not "adb reboot": it skips the regular shutdown, which loses recent changes.
+adb shell svc power reboot || true
+sleep 15
+wait_for_boot
+expect_foreground "$SPOTIFY" 90
+sleep 15
+expect_foreground "$SPOTIFY" 1
+
+echo "== Home returns to the stock launcher and stays there"
+adb shell input keyevent KEYCODE_HOME
+expect_foreground "$HOME_APP" 10
+sleep 5
+expect_foreground "$HOME_APP" 1
+
+echo "== Waking from standby opens it again"
+adb shell input keyevent KEYCODE_SLEEP
+sleep 5
+adb shell input keyevent KEYCODE_WAKEUP
+sleep 1
+adb exec-out screencap -p > "$OUT/countdown.png"
+expect_foreground "$SPOTIFY" 15
+
+echo "== Back cancels it"
+adb shell input keyevent KEYCODE_HOME
+expect_foreground "$HOME_APP" 10
+adb shell input keyevent KEYCODE_SLEEP
+sleep 5
+adb shell "input keyevent KEYCODE_WAKEUP; sleep 1; input keyevent KEYCODE_BACK"
+sleep 8
+expect_foreground "$HOME_APP" 1
+
+echo "All checks passed"
