@@ -66,6 +66,7 @@ class AutoStartService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        Log.d("AutoStart", "Key $event")
         if (event.keyCode != KeyEvent.KEYCODE_BACK || launch == null) return false
         if (event.action == KeyEvent.ACTION_UP) {
             AutoLaunch.markDone(this)

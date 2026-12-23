@@ -104,8 +104,11 @@ if [[ -z "$shown" ]]; then
 fi
 echo "ok: the countdown is showing"
 # A hardware key, because accessibility services do not get the ones from "input keyevent".
+timeout 6 adb shell getevent -l > "$OUT/keys.txt" &
 adb emu event send EV_KEY:KEY_BACK:1 EV_KEY:KEY_BACK:0
+adb shell dumpsys accessibility | grep -iE 'AutoStart|filter|capabilit' | head -20 | cut -c1-300 || true
 sleep 8
+echo "Keys received:"; grep -vE '^(add|  name)' "$OUT/keys.txt" | head || true
 expect_foreground "$HOME_APP" 1
 
 echo "All checks passed"
