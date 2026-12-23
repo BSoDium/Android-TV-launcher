@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Auto-start</string>
-    <string name="service_description">Opens Spotify when the TV starts or wakes up. Cannot read the screen, and only listens to the remote while the countdown is showing, so that Back can cancel it.</string>
+    <string name="service_description">Opens Spotify when the TV starts or wakes up. Cannot read the screen, and only listens to the remote from standby until the countdown ends, so that Back can cancel it.</string>
     <string name="auto_launch">Opening %1$s… Press Back to cancel</string>
 </resources>

@@ -37,9 +37,11 @@ class AutoStartService : AccessibilityService() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            cancel()
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                clearCountdown()
                 AutoLaunch.rearm(context)
+                // Android applies this with a delay, so waiting for the wake could miss an early Back.
+                listenToKeys(true)
             } else if (!AutoLaunch.isDone(context)) {
                 startCountdown()
             }
@@ -55,6 +57,7 @@ class AutoStartService : AccessibilityService() {
 
         // During boot the launcher may still have to appear, and it would cover the app.
         isWaitingForHome = true
+        listenToKeys(true)
         handler.postDelayed(countDown, HOME_TIMEOUT_MS)
     }
 
@@ -66,11 +69,9 @@ class AutoStartService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        Log.d("AutoStart", "Key $event")
         if (event.keyCode != KeyEvent.KEYCODE_BACK || launch == null) return false
         if (event.action == KeyEvent.ACTION_UP) {
-            AutoLaunch.markDone(this)
-            cancel()
+            finish()
         }
         return true
     }
@@ -78,21 +79,20 @@ class AutoStartService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
-        cancel()
+        clearCountdown()
         unregisterReceiver(screenReceiver)
         super.onDestroy()
     }
 
     private fun startCountdown() {
-        cancel()
-        val target = AutoLaunch.findTarget(this) ?: return
-        val label = target.resolveActivityInfo(packageManager, 0)?.loadLabel(packageManager) ?: return
+        clearCountdown()
+        val target = AutoLaunch.findTarget(this)
+        val label = target?.resolveActivityInfo(packageManager, 0)?.loadLabel(packageManager)
+        if (target == null || label == null) return finish()
 
         showOverlay(getString(R.string.auto_launch, label))
-        listenToKeys(true)
         launch = Runnable {
-            AutoLaunch.markDone(this)
-            cancel()
+            finish()
             try {
                 startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (e: RuntimeException) { // Uninstalled, disabled or not exported.
@@ -101,11 +101,16 @@ class AutoStartService : AccessibilityService() {
         }.also { handler.postDelayed(it, resources.getInteger(R.integer.auto_launch_delay_ms).toLong()) }
     }
 
-    private fun cancel() {
+    private fun finish() {
+        AutoLaunch.markDone(this)
+        clearCountdown()
+        listenToKeys(false)
+    }
+
+    private fun clearCountdown() {
         handler.removeCallbacksAndMessages(null)
         isWaitingForHome = false
         launch = null
-        listenToKeys(false)
         overlay?.let(windowManager::removeView)
         overlay = null
     }
