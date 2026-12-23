@@ -62,9 +62,12 @@ done
 echo "Home is $(home_activity)"
 
 echo "== Reboot"
-adb reboot
-sleep 10
+# Not "adb reboot": it skips the regular shutdown, which loses recently disabled packages.
+adb shell svc power reboot || true
+sleep 15
 wait_for_boot
+echo "Disabled: $(adb shell pm list packages -d | tr '\n' ' ')"
+echo "Home is $(home_activity)"
 expect_foreground "$SPOTIFY" 90
 
 echo "== Home returns to the launcher and stays there"
