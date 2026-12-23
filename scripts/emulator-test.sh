@@ -93,6 +93,8 @@ press_back() {
     echo '{"id":1,"command":"inject","events":[1,158,1,0,0,0]}{"id":1,"command":"inject","events":[1,158,0,0,0,0]}' >&"${REMOTE[1]}"
 }
 sleep 3
+timeout 60 adb shell getevent -lt > "$OUT/keys.txt" &
+adb shell dumpsys input | grep -A12 -E 'Device [0-9]+: Remote' | head -30 || true
 adb shell input keyevent KEYCODE_HOME
 expect_foreground "$HOME_APP" 10
 sleep 3
@@ -114,6 +116,9 @@ fi
 echo "ok: the countdown is showing"
 press_back
 sleep 8
+echo "Keys:"; grep -E 'KEY_BACK|Remote' "$OUT/keys.txt" || true
+adb logcat -d | grep -E 'AutoStart|InputReader|InputFilter|EventHub|uinput|Uinput|InputDispatcher' | tail -25 | cut -c1-220 || true
+timeout 1 cat <&"${REMOTE[0]}" || true
 expect_foreground "$HOME_APP" 1
 
 echo "All checks passed"
