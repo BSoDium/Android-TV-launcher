@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
@@ -105,6 +106,44 @@ class MainActivityTest {
     }
 
     @Test
+    fun `opens it again on wake when the launcher is in front`() {
+        val controller = launchAndOpenSpotify()
+        setScreenOn(false)
+        controller.restart().start().resume() // Some devices go home while falling asleep.
+        elapse(10_000)
+        assertNull(shadowOf(app).nextStartedActivity)
+
+        setScreenOn(true)
+        elapse(2000)
+        assertEquals(SPOTIFY_TV, shadowOf(app).nextStartedActivity.component?.packageName)
+        elapse(10_000)
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    @Test
+    fun `opens it on wake when the launcher was killed in standby`() {
+        launchAndOpenSpotify()
+        setScreenOn(false)
+        setScreenOn(true)
+
+        launch()
+        elapse(2000)
+        assertEquals(SPOTIFY_TV, shadowOf(app).nextStartedActivity.component?.packageName)
+    }
+
+    @Test
+    fun `waking into another app does not open it on a later Home press`() {
+        val controller = launchAndOpenSpotify()
+        setScreenOn(false)
+        setScreenOn(true)
+        elapse(60_000)
+
+        controller.restart().start().resume()
+        elapse(10_000)
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    @Test
     fun `falls back to the mobile app`() {
         install("com.spotify.music", Intent.CATEGORY_LAUNCHER)
         launch()
@@ -118,6 +157,21 @@ class MainActivityTest {
         elapse(10_000)
         assertNull(shadowOf(app).nextStartedActivity)
         assertEquals(View.GONE, activity.findViewById<View>(R.id.auto_launch).visibility)
+    }
+
+    /** Leaves the launcher in the background, behind the opened app. */
+    private fun launchAndOpenSpotify(): ActivityController<MainActivity> {
+        install(SPOTIFY_TV, Intent.CATEGORY_LEANBACK_LAUNCHER)
+        val controller = launch()
+        elapse(2000)
+        assertEquals(SPOTIFY_TV, shadowOf(app).nextStartedActivity.component?.packageName)
+        return controller.pause().stop()
+    }
+
+    private fun setScreenOn(on: Boolean) {
+        shadowOf(app.getSystemService(PowerManager::class.java)).turnScreenOn(on)
+        app.sendBroadcast(Intent(if (on) Intent.ACTION_SCREEN_ON else Intent.ACTION_SCREEN_OFF))
+        elapse(0)
     }
 
     private fun launch(): ActivityController<MainActivity> {

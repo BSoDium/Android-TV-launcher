@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks the launcher on a running Android TV emulator: it survives a reboot as the home app, opens
-# the auto-launch app once, and does not open it again when Home is pressed or its process is killed.
+# the auto-launch app once per boot or wake, and does not when Home is pressed or its process was killed.
 # Changes the device's home app, so do not run it against a real TV.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -73,6 +73,15 @@ adb shell input keyevent KEYCODE_HOME
 expect_foreground "$LAUNCHER" 10
 sleep 5
 expect_foreground "$LAUNCHER" 1
+
+echo "== Waking from standby opens it again"
+adb shell input keyevent KEYCODE_SLEEP
+sleep 5
+expect_foreground "$LAUNCHER" 1
+adb shell input keyevent KEYCODE_WAKEUP
+expect_foreground "$SPOTIFY" 15
+adb shell input keyevent KEYCODE_HOME
+expect_foreground "$LAUNCHER" 10
 
 echo "== The settings button works"
 adb shell input keyevent KEYCODE_DPAD_UP

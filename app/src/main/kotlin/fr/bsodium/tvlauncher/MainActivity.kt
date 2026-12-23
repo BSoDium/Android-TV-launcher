@@ -10,6 +10,7 @@ import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
@@ -33,6 +34,25 @@ class MainActivity : Activity() {
     private val loader = Executors.newSingleThreadExecutor()
     private var loadedIds: List<AppId>? = null // Only used on the loader thread.
 
+    private var isInFront = false
+    private var pendingLaunch: Runnable? = null
+
+    /** Waking into another app uses up the auto-launch, so that pressing Home later does not trigger it. */
+    private val expireWakeLaunch = Runnable { if (!isInFront) AutoLaunch.markDone(this) }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            handler.removeCallbacks(expireWakeLaunch)
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                stopAutoLaunch()
+                AutoLaunch.rearm(context)
+            } else {
+                if (isInFront) startAutoLaunch()
+                handler.postDelayed(expireWakeLaunch, WAKE_WINDOW_MS)
+            }
+        }
+    }
+
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = loadApps()
     }
@@ -42,6 +62,13 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         findViewById<View>(R.id.settings).setOnClickListener {
             open(Intent(Settings.ACTION_SETTINGS), getString(R.string.settings))
+        }
+        // Registered for as long as the activity exists, because the TV can go to sleep in any app.
+        if (resources.getBoolean(R.bool.auto_launch_on_wake)) {
+            registerReceiver(screenReceiver, IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            })
         }
     }
 
@@ -58,10 +85,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        isInFront = true
         startAutoLaunch()
     }
 
     override fun onPause() {
+        isInFront = false
         // Not marked as done, so a system dialog over the launcher only postpones the auto-launch.
         stopAutoLaunch()
         super.onPause()
@@ -73,6 +102,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (resources.getBoolean(R.bool.auto_launch_on_wake)) unregisterReceiver(screenReceiver)
+        handler.removeCallbacksAndMessages(null)
         loader.shutdownNow()
         super.onDestroy()
     }
@@ -95,20 +126,22 @@ class MainActivity : Activity() {
     // region Auto-launch
 
     private fun startAutoLaunch() {
-        if (AutoLaunch.isDone(this)) return
+        if (pendingLaunch != null || AutoLaunch.isDone(this)) return
+        // Android can bring the home screen up while the screen is still off.
+        if (!getSystemService(PowerManager::class.java).isInteractive) return
         val target = AutoLaunch.findTarget(this) ?: return
         val label = target.resolveActivityInfo(packageManager, 0)?.loadLabel(packageManager) ?: return
 
         autoLaunchView.text = getString(R.string.auto_launch, label)
         autoLaunchView.visibility = View.VISIBLE
-        handler.postDelayed(
-            { open(target, label) },
-            resources.getInteger(R.integer.auto_launch_delay_ms).toLong(),
-        )
+        val launch = Runnable { open(target, label) }
+        pendingLaunch = launch
+        handler.postDelayed(launch, resources.getInteger(R.integer.auto_launch_delay_ms).toLong())
     }
 
     private fun stopAutoLaunch() {
-        handler.removeCallbacksAndMessages(null)
+        pendingLaunch?.let(handler::removeCallbacks)
+        pendingLaunch = null
         autoLaunchView.visibility = View.GONE
     }
 
@@ -183,4 +216,8 @@ class MainActivity : Activity() {
     }
 
     // endregion
+
+    private companion object {
+        const val WAKE_WINDOW_MS = 5000L
+    }
 }

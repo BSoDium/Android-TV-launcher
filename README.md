@@ -1,13 +1,14 @@
 # Android TV launcher
 
-A minimal Android TV home screen that opens an app (Spotify by default) after the TV boots.
+A minimal Android TV home screen that opens an app (Spotify by default) when the TV boots or wakes from standby.
 
 - Plain Android views in Kotlin, with no runtime libraries and no background services.
 - Shows installed TV apps in a five-column grid, using their own banners.
-- After a boot, opens the configured app once, after 2 seconds. Back cancels it.
+- After a boot, or a wake to this home screen, opens the configured app once, after 2 seconds. Back cancels it.
+  If the TV wakes into another app, that app stays open.
 - The gear button opens the system settings, even when the stock launcher is disabled.
 
-The app to open and the delay are set in [`config.xml`](app/src/main/res/values/config.xml).
+The app to open, the delay and whether to do it on wake are set in [`config.xml`](app/src/main/res/values/config.xml).
 
 ## Build
 
@@ -54,7 +55,9 @@ adb shell pm disable-user --user 0 com.google.android.tvlauncher          # Andr
 
 Run the `resolve-activity` command again. On some Google TV builds the setup wizard
 (`com.google.android.tungsten.setupwraith`) claims Home at this point. Disabling it is a last resort: it can own
-the saved Wi-Fi network, which Android then forgets, and that also cuts off network debugging.
+the saved Wi-Fi network, which Android then forgets, and that also cuts off network debugging. On the Chromecast
+with Google TV (HD), [casting reportedly stops working](https://github.com/Gathin23/cleanyourtv/pull/781) without
+it too.
 
 ### Undo
 
@@ -71,4 +74,4 @@ adb shell input keyevent KEYCODE_HOME
 ```
 
 CI also runs `scripts/emulator-test.sh`, which reboots an Android TV emulator and checks that a stand-in for
-Spotify opens exactly once.
+Spotify opens once per boot and wake.

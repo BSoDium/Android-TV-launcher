@@ -5,7 +5,7 @@ import android.content.Intent
 import android.provider.Settings
 
 /**
- * Decides whether the app from `config.xml` still has to be opened for the current boot.
+ * Decides whether the app from `config.xml` still has to be opened, once per boot or wake from standby.
  *
  * The boot count is stored rather than a flag held in memory: TVs are short on RAM and often kill
  * the launcher while another app is playing, and pressing Home would then trigger it again.
@@ -17,6 +17,11 @@ object AutoLaunch {
 
     fun markDone(context: Context) {
         prefs(context).edit().putInt(KEY_BOOT, bootCount(context)).apply()
+    }
+
+    /** Makes the auto-launch due again. Stored, because the process can be killed during standby. */
+    fun rearm(context: Context) {
+        prefs(context).edit().remove(KEY_BOOT).apply()
     }
 
     fun findTarget(context: Context): Intent? {
