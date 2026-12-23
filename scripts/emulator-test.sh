@@ -49,8 +49,17 @@ fi
 
 adb install -r "$OUT/fake-spotify.apk"
 adb install -r "$APK"
+
+echo "== Take over Home"
+home_activity() {
+    adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1
+}
+adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME
 adb shell cmd package set-home-activity --user 0 "$LAUNCHER/.MainActivity"
-adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+for stock in com.google.android.tvlauncher com.google.android.apps.tv.launcherx; do
+    if [[ -n "$(adb shell pm list packages "$stock")" ]]; then adb shell pm disable-user --user 0 "$stock"; fi
+done
+echo "Home is $(home_activity)"
 
 echo "== Reboot"
 adb reboot
