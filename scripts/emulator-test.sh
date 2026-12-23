@@ -85,8 +85,17 @@ adb exec-out screencap -p > "$OUT/countdown.png"
 expect_foreground "$SPOTIFY" 15
 
 echo "== Back cancels it"
+# A virtual remote, because accessibility services do not get the keys from "input keyevent".
+coproc REMOTE { adb shell uinput - 2>&1; }
+# 100 and 101 are UI_SET_EVBIT and UI_SET_KEYBIT. The event is EV_KEY (1), KEY_BACK (158).
+echo '{"id":1,"command":"register","name":"Remote","vid":6353,"pid":1,"bus":"usb","configuration":[{"type":100,"data":[1]},{"type":101,"data":[158]}]}' >&"${REMOTE[1]}"
+press_back() {
+    echo '{"id":1,"command":"inject","events":[1,158,1,0,0,0]}{"id":1,"command":"inject","events":[1,158,0,0,0,0]}' >&"${REMOTE[1]}"
+}
+sleep 3
 adb shell input keyevent KEYCODE_HOME
 expect_foreground "$HOME_APP" 10
+sleep 3
 adb shell input keyevent KEYCODE_SLEEP
 sleep 5
 adb shell input keyevent KEYCODE_WAKEUP
@@ -103,12 +112,8 @@ if [[ -z "$shown" ]]; then
     exit 1
 fi
 echo "ok: the countdown is showing"
-# A hardware key, because accessibility services do not get the ones from "input keyevent".
-timeout 6 adb shell getevent -l > "$OUT/keys.txt" &
-adb emu event send EV_KEY:KEY_BACK:1 EV_KEY:KEY_BACK:0
-adb shell dumpsys accessibility | grep -iE 'AutoStart|filter|capabilit' | head -20 | cut -c1-300 || true
+press_back
 sleep 8
-echo "Keys received:"; grep -vE '^(add|  name)' "$OUT/keys.txt" | head || true
 expect_foreground "$HOME_APP" 1
 
 echo "All checks passed"
