@@ -33,27 +33,25 @@ adb connect <tv-ip>:5555    # or "adb pair" first, if the TV asks for a pairing 
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-### 1. Make it the home app
+### Make it the home app
+
+Open the launcher from the stock home screen first, and check that its gear button opens the settings. Then
+disable the stock launcher:
 
 ```sh
+adb shell pm disable-user --user 0 com.google.android.apps.tv.launcherx   # Google TV
+adb shell pm disable-user --user 0 com.google.android.tvlauncher          # Android TV
 adb shell cmd package set-home-activity --user 0 fr.bsodium.tvlauncher/.MainActivity
 adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
 ```
 
-The second command should print `fr.bsodium.tvlauncher/.MainActivity`. Press Home on the remote and reboot the
-TV. If both land on this launcher, stop here.
+The last command should print `fr.bsodium.tvlauncher/.MainActivity`. Setting the home app without disabling the
+stock launcher prints `Success` but changes nothing, because system apps can claim a higher priority.
 
-### 2. Disable the stock launcher, if it keeps taking over
+Android saves the change after about 10 seconds, so do not cut the power right away. Then restart from the
+TV's settings.
 
-Check first that the gear button opens the settings. Then disable the launcher your TV has:
-
-```sh
-adb shell pm list packages | grep -E 'launcherx|tvlauncher'
-adb shell pm disable-user --user 0 com.google.android.apps.tv.launcherx   # Google TV
-adb shell pm disable-user --user 0 com.google.android.tvlauncher          # Android TV
-```
-
-Run the `resolve-activity` command again. On some Google TV builds the setup wizard
+On some Google TV builds the setup wizard
 (`com.google.android.tungsten.setupwraith`) claims Home at this point. Disabling it is a last resort: it can own
 the saved Wi-Fi network, which Android then forgets, and that also cuts off network debugging. On the Chromecast
 with Google TV (HD), [casting reportedly stops working](https://github.com/Gathin23/cleanyourtv/pull/781) without

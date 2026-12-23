@@ -26,6 +26,8 @@ expect_foreground() {
     done
     echo "FAILED: expected $1, got: $(foreground)" >&2
     adb exec-out screencap -p > "$OUT/failure.png"
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null && adb exec-out cat /sdcard/ui.xml |
+        grep -oE '<node [^>]*focused="true"[^>]*>' >&2 || true
     adb logcat -d > "$OUT/logcat.txt"
     exit 1
 }
@@ -96,8 +98,8 @@ adb shell input keyevent KEYCODE_HOME
 expect_foreground "$LAUNCHER" 10
 
 echo "== The settings button works"
+sleep 3 # Until the transition ends, keys go to the previous window.
 adb shell input keyevent KEYCODE_DPAD_UP
-for _ in 1 2 3 4 5; do adb shell input keyevent KEYCODE_DPAD_RIGHT; done
 adb shell input keyevent KEYCODE_DPAD_CENTER
 expect_foreground com.android.tv.settings 10
 

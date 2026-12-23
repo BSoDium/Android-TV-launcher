@@ -48,6 +48,26 @@ class MainActivityTest {
     }
 
     @Test
+    fun `focuses the first card when the apps load before the window is shown`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create().start()
+        waitForApps(controller.get())
+        controller.postCreate(null).resume().visible()
+
+        assertTrue(controller.get().findViewById<ViewGroup>(R.id.grid).getChildAt(0).isFocused)
+    }
+
+    @Test
+    fun `the settings button is above the first card`() {
+        val activity = launch().get()
+        elapse(1000) // Lays out the cards.
+
+        val settings = activity.findViewById<View>(R.id.settings)
+        assertEquals(settings, activity.findViewById<ViewGroup>(R.id.grid).getChildAt(0).focusSearch(View.FOCUS_UP))
+        settings.performClick()
+        assertEquals(Settings.ACTION_SETTINGS, shadowOf(app).nextStartedActivity.action)
+    }
+
+    @Test
     fun `opens the app once after the delay`() {
         install(SPOTIFY_TV, Intent.CATEGORY_LEANBACK_LAUNCHER)
         launch()
@@ -176,14 +196,18 @@ class MainActivityTest {
 
     private fun launch(): ActivityController<MainActivity> {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-        // The app list is loaded on another thread.
-        val grid = controller.get().findViewById<ViewGroup>(R.id.grid)
+        waitForApps(controller.get())
+        return controller
+    }
+
+    /** The app list is loaded on another thread. */
+    private fun waitForApps(activity: MainActivity) {
+        val grid = activity.findViewById<ViewGroup>(R.id.grid)
         val deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos()
         while (grid.childCount == 0 && System.nanoTime() < deadline) {
             Thread.sleep(10)
             shadowOf(Looper.getMainLooper()).idle()
         }
-        return controller
     }
 
     private fun labels(activity: MainActivity): List<String> {
