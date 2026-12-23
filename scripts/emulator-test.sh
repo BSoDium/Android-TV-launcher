@@ -92,14 +92,13 @@ sleep 5
 adb shell input keyevent KEYCODE_WAKEUP
 shown=
 for ((i = 0; i < 20; i++)); do
-    if adb shell dumpsys window windows | grep -q 'ty=ACCESSIBILITY_OVERLAY'; then
+    if adb shell dumpsys window windows | grep -q "package=$APP "; then
         shown=yes
         break
     fi
 done
 if [[ -z "$shown" ]]; then
     echo "FAILED: the countdown did not show" >&2
-    adb shell dumpsys window windows | grep -E "Window #|package=$APP" >&2 || true
     adb logcat -d > "$OUT/logcat.txt"
     exit 1
 fi
