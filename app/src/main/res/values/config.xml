@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App opened after boot and wake: the first installed package wins. -->
+    <string-array name="auto_launch_packages" translatable="false">
+        <item>com.spotify.tv.android</item>
+        <item>com.spotify.music</item>
+    </string-array>
+    <integer name="auto_launch_delay_ms">4000</integer>
+</resources>
