@@ -12,16 +12,21 @@ import android.provider.Settings
  */
 object AutoLaunch {
     private const val KEY_BOOT = "auto_launch_boot"
+    private const val KEY_STANDBY = "standby_boot"
 
     fun isDone(context: Context) = prefs(context).getInt(KEY_BOOT, -1) == bootCount(context)
 
     fun markDone(context: Context) {
-        prefs(context).edit().putInt(KEY_BOOT, bootCount(context)).apply()
+        prefs(context).edit().putInt(KEY_BOOT, bootCount(context)).remove(KEY_STANDBY).apply()
     }
+
+    /** Whether the TV has been in standby since it booted, and the auto-launch is due because of that. */
+    fun isDueAfterStandby(context: Context) =
+        !isDone(context) && prefs(context).getInt(KEY_STANDBY, -1) == bootCount(context)
 
     /** Makes the auto-launch due again. Stored, because the process can be killed during standby. */
     fun rearm(context: Context) {
-        prefs(context).edit().remove(KEY_BOOT).apply()
+        prefs(context).edit().remove(KEY_BOOT).putInt(KEY_STANDBY, bootCount(context)).apply()
     }
 
     fun findTarget(context: Context): Intent? {

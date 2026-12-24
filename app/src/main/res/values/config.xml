@@ -5,5 +5,5 @@
         <item>com.spotify.tv.android</item>
         <item>com.spotify.music</item>
     </string-array>
-    <integer name="auto_launch_delay_ms">2000</integer>
+    <integer name="auto_launch_delay_ms">4000</integer>
 </resources>

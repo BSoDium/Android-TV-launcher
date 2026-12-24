@@ -58,6 +58,8 @@ class AutoStartService : AccessibilityService() {
         })
         if (AutoLaunch.isDone(this)) return
         if (!powerManager.isInteractive) return prepareForWake()
+        // Android restarted the service around a wake. A cast may be in front, so leave the TV alone.
+        if (AutoLaunch.isDueAfterStandby(this)) return finish()
 
         // The launcher may still have to appear, and it would cover the app.
         wait = Wait.BOOT
@@ -73,7 +75,8 @@ class AutoStartService : AccessibilityService() {
 
     /**
      * Follows which window comes up. After a wake, the app only opens over the launcher: anything else
-     * was already open, or woke the TV itself, as casting from a phone does.
+     * was already open, or woke the TV itself, as casting from a phone does. During boot, other windows
+     * can come before the launcher, so they only count after it.
      */
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         // Launchers also bring up a window as the TV goes to sleep.
@@ -87,7 +90,7 @@ class AutoStartService : AccessibilityService() {
         if (window == DREAM_ACTIVITY || window.startsWith("android.widget.") || window.startsWith("android.view.")) return
 
         if (source != launcherPackage()) {
-            if (wait == Wait.WAKE) finish()
+            if (wait == Wait.WAKE || sawHome) finish()
         } else if (!sawHome) {
             sawHome = true
             handler.removeCallbacksAndMessages(null)

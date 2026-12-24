@@ -119,6 +119,18 @@ adb shell input keyevent KEYCODE_HOME
 sleep 6
 expect_foreground "$HOME_APP" 1
 
+echo "== It does not cover a cast if the service restarts around the wake"
+sleep 3
+adb shell input keyevent KEYCODE_SLEEP
+sleep 5
+adb shell settings delete secure enabled_accessibility_services
+adb shell am start -n "$CAST/android.app.Activity"
+sleep 3
+adb shell settings put secure enabled_accessibility_services "$SERVICE"
+adb shell settings put secure accessibility_enabled 1
+sleep 18
+expect_foreground "$CAST" 1
+
 echo "== Back cancels it"
 # A virtual remote, because accessibility services do not get the keys from "input keyevent".
 coproc REMOTE { adb shell uinput - 2>&1; }
