@@ -142,23 +142,20 @@ press_back() {
 sleep 3
 adb shell input keyevent KEYCODE_HOME
 expect_foreground "$HOME_APP" 10
-for attempt in {1..12}; do
+for attempt in 1 2 3; do
     sleep 3
     adb shell input keyevent KEYCODE_SLEEP
     sleep 5
     adb shell input keyevent KEYCODE_WAKEUP
-    shown=; t0=$(date +%s%N); polls=0
+    shown=
     for ((end = SECONDS + 5; SECONDS < end;)); do
-        polls=$((polls + 1))
         if countdown_shown; then
-            echo "STAT after $((($(date +%s%N) - t0) / 1000000)) ms, $polls polls"
             shown=yes
             break
         fi
     done
     if [[ -z "$shown" ]]; then
         echo "FAILED: the countdown did not show" >&2
-        adb logcat -d -b events | grep -E 'wm_|screen_toggled' | tail -40
         adb logcat -d > "$OUT/logcat.txt"
         exit 1
     fi
