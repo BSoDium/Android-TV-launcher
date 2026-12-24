@@ -32,7 +32,9 @@ class AutoStartService : AccessibilityService() {
     private var overlay: TextView? = null
     private var isWaitingForHome = false
 
-    private val countDown = Runnable { startCountdown() }
+    /** The app whose window came up last. Unknown after a restart of the service, until the next window. */
+    private var frontPackage: String? = null
+
     private var launch: Runnable? = null
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -43,7 +45,7 @@ class AutoStartService : AccessibilityService() {
                 // Android applies this with a delay, so waiting for the wake could miss an early Back.
                 listenToKeys(true)
             } else if (!AutoLaunch.isDone(context)) {
-                startCountdown()
+                if (isTargetInFront()) waitForHome(WAKE_TIMEOUT_MS) { finish() } else startCountdown()
             }
         }
     }
@@ -56,12 +58,14 @@ class AutoStartService : AccessibilityService() {
         if (AutoLaunch.isDone(this) || !getSystemService(PowerManager::class.java).isInteractive) return
 
         // During boot the launcher may still have to appear, and it would cover the app.
-        isWaitingForHome = true
         listenToKeys(true)
-        handler.postDelayed(countDown, HOME_TIMEOUT_MS)
+        waitForHome(BOOT_TIMEOUT_MS) { startCountdown() }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        // The screen saver and the countdown go away by themselves and leave the same app in front.
+        val eventPackage = event.packageName?.toString()
+        if (event.className?.toString() != DREAM_ACTIVITY && eventPackage != packageName) frontPackage = eventPackage
         if (!isWaitingForHome) return
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val launcher = packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
@@ -82,6 +86,15 @@ class AutoStartService : AccessibilityService() {
         clearCountdown()
         unregisterReceiver(screenReceiver)
         super.onDestroy()
+    }
+
+    private fun isTargetInFront() =
+        frontPackage != null && frontPackage == AutoLaunch.findTarget(this)?.component?.packageName
+
+    /** Starts the countdown when the launcher appears, or calls [onTimeout] if it does not. */
+    private fun waitForHome(timeoutMs: Long, onTimeout: () -> Unit) {
+        isWaitingForHome = true
+        handler.postDelayed(onTimeout, timeoutMs)
     }
 
     private fun startCountdown() {
@@ -146,6 +159,8 @@ class AutoStartService : AccessibilityService() {
     }
 
     private companion object {
-        const val HOME_TIMEOUT_MS = 10_000L
+        const val BOOT_TIMEOUT_MS = 10_000L
+        const val WAKE_TIMEOUT_MS = 2_000L
+        const val DREAM_ACTIVITY = "android.service.dreams.DreamActivity"
     }
 }

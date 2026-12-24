@@ -5,7 +5,7 @@ Opens an app (Spotify by default) when an Android TV boots or wakes from standby
 It is one accessibility service with no screens and no runtime libraries. Android starts such services at boot,
 keeps them running, and lets them open apps from the background, which it does not allow ordinary apps to do.
 The service cannot read the screen. It only listens to the remote from standby until the 2-second countdown ends,
-so that Back can cancel it.
+so that Back can cancel it. It also remembers which app is in front, to stay quiet if that app is already open.
 
 The app to open and the delay are set in [`config.xml`](app/src/main/res/values/config.xml).
 

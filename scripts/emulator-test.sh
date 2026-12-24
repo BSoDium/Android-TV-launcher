@@ -31,6 +31,10 @@ expect_foreground() {
     exit 1
 }
 
+countdown_shown() {
+    [[ "$(adb shell dumpsys window windows)" == *"package=$APP "* ]]
+}
+
 wait_for_boot() {
     timeout 120 adb wait-for-device
     timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null)" == 1* ]]; do sleep 2; done'
@@ -84,6 +88,19 @@ sleep 1
 adb exec-out screencap -p > "$OUT/countdown.png"
 expect_foreground "$SPOTIFY" 15
 
+echo "== Waking with it already open shows no message"
+sleep 3
+adb shell input keyevent KEYCODE_SLEEP
+sleep 5
+adb shell input keyevent KEYCODE_WAKEUP
+for ((end = SECONDS + 5; SECONDS < end;)); do
+    if countdown_shown; then
+        echo "FAILED: the countdown showed over the open app" >&2
+        exit 1
+    fi
+done
+expect_foreground "$SPOTIFY" 1
+
 echo "== Back cancels it"
 # A virtual remote, because accessibility services do not get the keys from "input keyevent".
 coproc REMOTE { adb shell uinput - 2>&1; }
@@ -102,7 +119,7 @@ for attempt in 1 2 3; do
     adb shell input keyevent KEYCODE_WAKEUP
     shown=
     for ((i = 0; i < 20; i++)); do
-        if adb shell dumpsys window windows | grep -q "package=$APP "; then
+        if countdown_shown; then
             shown=yes
             break
         fi
