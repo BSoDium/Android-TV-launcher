@@ -148,7 +148,7 @@ for attempt in 1 2 3; do
     sleep 5
     adb shell input keyevent KEYCODE_WAKEUP
     shown=
-    for ((i = 0; i < 20; i++)); do
+    for ((end = SECONDS + 5; SECONDS < end;)); do
         if countdown_shown; then
             shown=yes
             break
