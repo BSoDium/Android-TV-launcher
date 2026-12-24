@@ -81,8 +81,10 @@ class AutoStartService : AccessibilityService() {
         // Only a part of a window changed, possibly behind the one in front.
         if (event.contentChangeTypes != 0) return
         val source = event.packageName?.toString()
-        if (source == null || source == packageName || source in SYSTEM_PACKAGES) return
-        if (event.className?.toString() == DREAM_ACTIVITY) return
+        val window = event.className?.toString()
+        if (source == null || window == null || source in SYSTEM_PACKAGES) return
+        // The screen saver, popups and the countdown itself. App windows are named after their activity.
+        if (window == DREAM_ACTIVITY || window.startsWith("android.widget.") || window.startsWith("android.view.")) return
 
         if (source != launcherPackage()) {
             if (wait == Wait.WAKE) finish()
