@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 
 readonly APP=fr.bsodium.tvautostart
 readonly SPOTIFY=com.spotify.tv.android
+readonly CAST=fr.bsodium.fakecast
 readonly APK=app/build/outputs/apk/release/app-release.apk
 readonly OUT=build/emulator-test
 mkdir -p "$OUT"
@@ -42,9 +43,11 @@ wait_for_boot() {
 
 build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 platform=$(ls -d "$ANDROID_HOME"/platforms/android-36* | sort -V | head -1)
-"$build_tools/aapt2" link -o "$OUT/fake-spotify.apk" -I "$platform/android.jar" \
-    --manifest scripts/fake-spotify/AndroidManifest.xml
-"$build_tools/apksigner" sign --ks app/debug.keystore --ks-pass pass:android "$OUT/fake-spotify.apk"
+for fake in fake-spotify fake-cast; do
+    "$build_tools/aapt2" link -o "$OUT/$fake.apk" -I "$platform/android.jar" \
+        --manifest "scripts/$fake/AndroidManifest.xml"
+    "$build_tools/apksigner" sign --ks app/debug.keystore --ks-pass pass:android "$OUT/$fake.apk"
+done
 
 wait_for_boot
 if [[ "$(adb shell getprop ro.kernel.qemu; adb shell getprop ro.boot.qemu)" != *1* ]]; then
@@ -53,6 +56,7 @@ if [[ "$(adb shell getprop ro.kernel.qemu; adb shell getprop ro.boot.qemu)" != *
 fi
 
 adb install -r "$OUT/fake-spotify.apk"
+adb install -r "$OUT/fake-cast.apk"
 adb install -r "$APK"
 
 readonly SERVICE=$APP/$APP.AutoStartService
@@ -96,10 +100,24 @@ adb shell input keyevent KEYCODE_WAKEUP
 for ((end = SECONDS + 5; SECONDS < end;)); do
     if countdown_shown; then
         echo "FAILED: the countdown showed over the open app" >&2
+        adb logcat -d > "$OUT/logcat.txt"
         exit 1
     fi
 done
 expect_foreground "$SPOTIFY" 1
+
+echo "== It does not cover a cast that wakes the TV, or open after it"
+adb shell input keyevent KEYCODE_HOME
+expect_foreground "$HOME_APP" 10
+sleep 3
+adb shell input keyevent KEYCODE_SLEEP
+sleep 5
+adb shell am start -n "$CAST/android.app.Activity"
+sleep 8
+expect_foreground "$CAST" 1
+adb shell input keyevent KEYCODE_HOME
+sleep 6
+expect_foreground "$HOME_APP" 1
 
 echo "== Back cancels it"
 # A virtual remote, because accessibility services do not get the keys from "input keyevent".

@@ -27,14 +27,15 @@ import android.widget.TextView
  */
 class AutoStartService : AccessibilityService() {
 
+    /** What the service is waiting for before it opens the app. */
+    private enum class Wait { NOTHING, BOOT, WAKE }
+
     private val handler = Handler(Looper.getMainLooper())
     private val windowManager by lazy { getSystemService(WindowManager::class.java) }
+    private val powerManager by lazy { getSystemService(PowerManager::class.java) }
+    private var wait = Wait.NOTHING
+    private var sawHome = false
     private var overlay: TextView? = null
-    private var isWaitingForHome = false
-
-    /** The app whose window came up last. Unknown after a restart of the service, until the next window. */
-    private var frontPackage: String? = null
-
     private var launch: Runnable? = null
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -42,10 +43,10 @@ class AutoStartService : AccessibilityService() {
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
                 clearCountdown()
                 AutoLaunch.rearm(context)
-                // Android applies this with a delay, so waiting for the wake could miss an early Back.
-                listenToKeys(true)
-            } else if (!AutoLaunch.isDone(context)) {
-                if (isTargetInFront()) waitForHome(WAKE_TIMEOUT_MS) { finish() } else startCountdown()
+                prepareForWake()
+            } else if (wait == Wait.WAKE && !sawHome) {
+                // Woken to an app that has not shown its window yet. Do not wait for Home forever.
+                handler.postDelayed({ finish() }, HOME_TIMEOUT_MS)
             }
         }
     }
@@ -55,21 +56,47 @@ class AutoStartService : AccessibilityService() {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
         })
-        if (AutoLaunch.isDone(this) || !getSystemService(PowerManager::class.java).isInteractive) return
+        if (AutoLaunch.isDone(this)) return
+        if (!powerManager.isInteractive) return prepareForWake()
 
-        // During boot the launcher may still have to appear, and it would cover the app.
+        // The launcher may still have to appear, and it would cover the app.
+        wait = Wait.BOOT
         listenToKeys(true)
-        waitForHome(BOOT_TIMEOUT_MS) { startCountdown() }
+        handler.postDelayed({ startCountdown() }, HOME_TIMEOUT_MS)
     }
 
+    private fun prepareForWake() {
+        wait = Wait.WAKE
+        // Android applies this with a delay, so waiting for the wake could miss an early Back.
+        listenToKeys(true)
+    }
+
+    /**
+     * Follows which window comes up. After a wake, the app only opens over the launcher: anything else
+     * was already open, or woke the TV itself, as casting from a phone does.
+     */
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        // The screen saver and the countdown go away by themselves and leave the same app in front.
-        val eventPackage = event.packageName?.toString()
-        if (event.className?.toString() != DREAM_ACTIVITY && eventPackage != packageName) frontPackage = eventPackage
-        if (!isWaitingForHome) return
+        // Launchers also bring up a window as the TV goes to sleep.
+        if (wait == Wait.NOTHING || !powerManager.isInteractive) return
+        // Only a part of a window changed, possibly behind the one in front.
+        if (event.contentChangeTypes != 0) return
+        val source = event.packageName?.toString()
+        if (source == null || source == packageName || source in SYSTEM_PACKAGES) return
+        if (event.className?.toString() == DREAM_ACTIVITY) return
+
+        if (source != launcherPackage()) {
+            if (wait == Wait.WAKE) finish()
+        } else if (!sawHome) {
+            sawHome = true
+            handler.removeCallbacksAndMessages(null)
+            // Google TV briefly shows a window of its own before the app that was open.
+            handler.postDelayed({ startCountdown() }, if (wait == Wait.WAKE) SETTLE_MS else 0)
+        }
+    }
+
+    private fun launcherPackage(): String? {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val launcher = packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
-        if (event.packageName == launcher?.activityInfo?.packageName) startCountdown()
+        return packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
@@ -88,17 +115,8 @@ class AutoStartService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private fun isTargetInFront() =
-        frontPackage != null && frontPackage == AutoLaunch.findTarget(this)?.component?.packageName
-
-    /** Starts the countdown when the launcher appears, or calls [onTimeout] if it does not. */
-    private fun waitForHome(timeoutMs: Long, onTimeout: () -> Unit) {
-        isWaitingForHome = true
-        handler.postDelayed(onTimeout, timeoutMs)
-    }
-
     private fun startCountdown() {
-        clearCountdown()
+        sawHome = true
         val target = AutoLaunch.findTarget(this)
         val label = target?.resolveActivityInfo(packageManager, 0)?.loadLabel(packageManager)
         if (target == null || label == null) return finish()
@@ -115,6 +133,7 @@ class AutoStartService : AccessibilityService() {
     }
 
     private fun finish() {
+        wait = Wait.NOTHING
         AutoLaunch.markDone(this)
         clearCountdown()
         listenToKeys(false)
@@ -122,7 +141,7 @@ class AutoStartService : AccessibilityService() {
 
     private fun clearCountdown() {
         handler.removeCallbacksAndMessages(null)
-        isWaitingForHome = false
+        sawHome = false
         launch = null
         overlay?.let(windowManager::removeView)
         overlay = null
@@ -159,8 +178,9 @@ class AutoStartService : AccessibilityService() {
     }
 
     private companion object {
-        const val BOOT_TIMEOUT_MS = 10_000L
-        const val WAKE_TIMEOUT_MS = 2_000L
+        const val HOME_TIMEOUT_MS = 10_000L
+        const val SETTLE_MS = 700L
+        val SYSTEM_PACKAGES = setOf("android", "com.android.systemui")
         const val DREAM_ACTIVITY = "android.service.dreams.DreamActivity"
     }
 }

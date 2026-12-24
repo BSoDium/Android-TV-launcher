@@ -1,11 +1,12 @@
 # Android TV auto-start
 
 Opens an app (Spotify by default) when an Android TV boots or wakes from standby. The TV keeps its own launcher.
+After a wake, the app only opens over the home screen: it does not cover a cast or an app that was left open.
 
 It is one accessibility service with no screens and no runtime libraries. Android starts such services at boot,
 keeps them running, and lets them open apps from the background, which it does not allow ordinary apps to do.
 The service cannot read the screen. It only listens to the remote from standby until the 2-second countdown ends,
-so that Back can cancel it. It also remembers which app is in front, to stay quiet if that app is already open.
+so that Back can cancel it. It also follows which app comes to the front, so that it only acts on the home screen.
 
 The app to open and the delay are set in [`config.xml`](app/src/main/res/values/config.xml).
 
@@ -45,4 +46,4 @@ To remove it, run `adb uninstall fr.bsodium.tvautostart`. Nothing else on the TV
 ## Test
 
 CI runs `scripts/emulator-test.sh` on Android TV and Google TV emulators that keep their stock launcher. It checks
-boot, wake, Home and Back.
+boot, wake, Home, Back, and a wake by another app, as casting does.

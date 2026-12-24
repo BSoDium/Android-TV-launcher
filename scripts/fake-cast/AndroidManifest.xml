@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A stand-in for the Cast receiver, which turns the TV on by itself. The activity is an empty framework one. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="fr.bsodium.fakecast"
+    android:versionCode="1">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+
+    <application android:hasCode="false" android:label="Cast">
+        <activity
+            android:name="android.app.Activity"
+            android:exported="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
+    </application>
+</manifest>
